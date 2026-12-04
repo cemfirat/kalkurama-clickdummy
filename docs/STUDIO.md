@@ -6,7 +6,7 @@ in the Kalkurama Styleguide.
 Start:
 
 ```bash
-npm install
+npm ci
 npm run studio
 ```
 
