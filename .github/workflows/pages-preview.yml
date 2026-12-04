@@ -16,34 +16,73 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security_baseline:
+    name: Security baseline
+    permissions:
+      contents: read
+    uses: cemfirat/repository-governance/.github/workflows/security-baseline.yml@f913336d932f4376a8fa11ab618f55833e5f5b88
+    with:
+      profile: npm
+
+  publication_intent:
+    name: Verify Pages publication intent
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.intent.outputs.deploy }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify publication intent
+        id: intent
+        env:
+          PREVIOUS_MAIN: ${{ github.event.before }}
+        run: node scripts/pages-intent.mjs
+
   build:
     name: Build Pages artifact
+    needs: [publication_intent, security_baseline]
+    if: always() && needs.publication_intent.result == 'success' && needs.publication_intent.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - name: Require actual security baseline success
+        if: needs.security_baseline.result != 'success'
+        run: exit 1
+
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Build Pages artifact
         run: npm run build:pages
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: dist
 
@@ -59,4 +98,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

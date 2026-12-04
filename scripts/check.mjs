@@ -455,11 +455,25 @@ assert(transferStatus.includes('"estimate.html"'), "Estimate detail must be clas
 
 assert(branchWorkflow.includes('"verify/**"'), "Branch verify workflow must target verify/**.");
 assert(branchWorkflow.includes("npm run verify"), "Branch verify workflow must run full verification.");
-assert(/\n  push:\n    branches:\n      - "main"\n/.test(pagesWorkflow), "Pages workflow must deploy main after Pages is enabled.");
+assert(/\n  push:\n    branches:\n      - "main"\n/.test(pagesWorkflow), "Pages workflow must inspect main pushes for publication intent.");
 assert(pagesWorkflow.includes("workflow_dispatch:"), "Pages workflow must remain manually runnable.");
 assert(pagesWorkflow.includes("npm run build:pages"), "Pages workflow must build the Vite Pages mode.");
-assert(pagesWorkflow.includes("actions/upload-pages-artifact@v4"), "Pages workflow must upload the dist artifact.");
-assert(pagesWorkflow.includes("actions/deploy-pages@v4"), "Pages workflow must deploy through GitHub Pages.");
+assert(/actions\/upload-pages-artifact@[0-9a-f]{40}/.test(pagesWorkflow), "Pages artifact action must be immutable.");
+assert(/actions\/deploy-pages@[0-9a-f]{40}/.test(pagesWorkflow), "Pages deploy action must be immutable.");
+for (const workflow of [branchWorkflow, pagesWorkflow]) {
+  assert(workflow.includes("cemfirat/repository-governance/.github/workflows/security-baseline.yml@f913336d932f4376a8fa11ab618f55833e5f5b88"), "Security scanner must use the reviewed immutable pin.");
+  assert(workflow.includes("profile: npm"), "Security scanner must inspect npm lock evidence.");
+  assert(workflow.includes("if: needs.security_baseline.result != 'success'\n        run: exit 1"), "Required security failure must propagate.");
+  assert(workflow.includes("npm ci --no-audit --no-fund"), "Install exact locked npm dependencies.");
+  assert(!workflow.includes("npm install --no-audit"), "CI must not resolve an unlocked graph.");
+  for (const match of workflow.matchAll(/^\s*uses:\s+([^#\s]+)/gm)) {
+    assert(/^[^@\s]+@[0-9a-f]{40}$/.test(match[1]), "External Action must use a full commit SHA.");
+  }
+}
+assert(branchWorkflow.includes("needs: security_baseline\n    if: always()"), "Verify must fail closed on scan failure.");
+assert(pagesWorkflow.includes("run: node scripts/pages-intent.mjs"), "Pages must verify exact publication intent.");
+assert(pagesWorkflow.includes("needs: [publication_intent, security_baseline]"), "Pages build must require intent and security.");
+assert(pagesWorkflow.includes("if: always() && needs.publication_intent.result == 'success' && needs.publication_intent.outputs.deploy == 'true'"), "No build without verified publication intent.");
 
 const themeFilename = resolve(rootDirectory, "src/themes/kalkurama.less");
 await less.render(await readFile(themeFilename, "utf8"), {

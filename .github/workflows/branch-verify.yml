@@ -17,26 +17,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security_baseline:
+    name: Security baseline
+    permissions:
+      contents: read
+    uses: cemfirat/repository-governance/.github/workflows/security-baseline.yml@f913336d932f4376a8fa11ab618f55833e5f5b88
+    with:
+      profile: npm
+
   verify:
     name: Verify
+    needs: security_baseline
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - name: Require actual security baseline success
+        if: needs.security_baseline.result != 'success'
+        run: exit 1
+
       - name: Checkout candidate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Static checks and build
         run: npm run verify

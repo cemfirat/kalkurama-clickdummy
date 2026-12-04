@@ -62,7 +62,7 @@ Billings Pro is an interaction-architecture reference, not a visual template.
 ## Local development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -78,6 +78,10 @@ Verification:
 npm run verify
 npm run transfer:status
 ```
+
+## Preview publication
+
+Main pushes with changes to HTML, partials, source or Vite configuration retain the automatic preview path after a successful security scan. Workflow, dependency/lockfile, documentation and known maintenance-only changes do not publish. Unknown or invalid change evidence blocks publication. To intentionally publish maintenance/dependency changes, use the existing manual Pages workflow on main after review. Local verification uses the committed npm lockfile; generate changes deliberately, never during CI.
 
 ## Permanent rules
 
